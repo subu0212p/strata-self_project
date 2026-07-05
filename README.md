@@ -25,34 +25,42 @@ A simplified Git built from scratch in Python — a content-addressable object s
 
 ## How to run it
 
+**On Windows, use `python` instead of `python3` below** (Windows has no `python3` alias — just `python`). No other code changes needed; everything here is plain `os`/`hashlib`/`json`, all cross-platform (paths are already normalized so hashes match regardless of OS).
+
+**Run each line below one at a time** rather than chaining with `&&` — older Windows PowerShell (as opposed to PowerShell 7+) doesn't support `&&` as a command separator, so chained commands can fail confusingly. Running one line, pressing Enter, then the next, works everywhere.
+
 **1. Run the automated tests:**
-```
-python3 tests.py
-```
+
+Mac/Linux: `python3 tests.py`   |   Windows: `python tests.py`
+
 You should see 10 `PASS` lines and "All tests passed."
 
 **2. Try it on a real (throwaway) project:**
 ```
-mkdir demo && cd demo
-cp /path/to/strata/*.py .
-python3 strata.py init
-echo "hello" > file.txt
-python3 strata.py add file.txt
-python3 strata.py status
-python3 strata.py commit -m "first commit"
-python3 strata.py log
+mkdir demo
+cd demo
 ```
+Then copy `objects.py`, `index.py`, `refs.py`, `trees.py`, `commits.py`, `diff.py`, `merge.py`, and `strata.py` into this `demo` folder (Mac/Linux: `cp /path/to/strata/*.py .`; Windows: copy them in File Explorer, or `copy ..\*.py .` from inside `demo`).
+```
+python strata.py init
+echo hello > file.txt
+python strata.py add file.txt
+python strata.py status
+python strata.py commit -m "first commit"
+python strata.py log
+```
+(Mac/Linux: use `python3` instead of `python` in the four lines above.)
 
 **3. Try branching and merging:**
 ```
-python3 strata.py branch feature
-python3 strata.py checkout feature
-echo "changed on feature" > file.txt
-python3 strata.py add file.txt
-python3 strata.py commit -m "change on feature"
+python strata.py branch feature
+python strata.py checkout feature
+echo changed-on-feature > file.txt
+python strata.py add file.txt
+python strata.py commit -m "change on feature"
 
-python3 strata.py checkout main
-python3 strata.py merge feature
+python strata.py checkout main
+python strata.py merge feature
 ```
 
 ## Progress
