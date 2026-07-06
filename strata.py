@@ -51,13 +51,22 @@ def cmd_cat_file(args):
     sys.stdout.write(data.decode(errors="replace"))
 
 
+_EXCLUDED_DIRS = {"__pycache__"}
+
+
 def _walk_working_files():
     """Every real file in the working directory, excluding Strata's own
-    .strata folder (and our outer .git, for when this project is itself
-    checked into git for deployment)."""
+    .strata folder, our outer .git (for when this project is itself
+    checked into git for deployment), and __pycache__ (Python's own
+    compiled-bytecode cache directory - not source, not something anyone
+    would ever want version-controlled, and binary content that would
+    crash a text-based diff if it were ever treated as a trackable file)."""
     result = []
     for root, dirs, files in os.walk("."):
-        dirs[:] = [d for d in dirs if d != objects.STRATA_DIR and not d.startswith(".git")]
+        dirs[:] = [
+            d for d in dirs
+            if d != objects.STRATA_DIR and not d.startswith(".git") and d not in _EXCLUDED_DIRS
+        ]
         for name in files:
             path = os.path.relpath(os.path.join(root, name), ".").replace(os.sep, "/")
             result.append(path)
@@ -212,24 +221,53 @@ def cmd_checkout(args):
 
 
 def cmd_diff(args):
+    """Compares the CURRENT WORKING DIRECTORY against the last commit -
+    not staged-vs-committed. This is a deliberate choice: `strata add`ing a
+    file before you can see a diff of it would be a surprising, annoying
+    requirement for a beginner tool, and `status` already reports the
+    staged/unstaged/untracked split separately for anyone who needs that
+    distinction. (Real Git actually splits this into two commands - plain
+    `git diff` is working-tree-vs-index, and `git diff --cached` is
+    index-vs-HEAD - see CONCEPTS_QA.md for why we collapsed that into one
+    command here.)"""
     _require_repo()
-    idx = index_mod.read_index()
     head_commit = refs.get_head_commit()
     committed_files = {}
     if head_commit:
         tree_hash = commits.read_commit(head_commit)["tree"]
         committed_files = trees.read_tree_flat(tree_hash)
 
-    paths = args if args else sorted(set(idx) | set(committed_files))
+    working_files = set(_walk_working_files())
+    paths = args if args else sorted(working_files | set(committed_files))
     for path in paths:
         old_hash = committed_files.get(path)
-        new_hash = idx.get(path)
+        working_bytes = None
+        if path in working_files:
+            with open(path, "rb") as f:
+                working_bytes = f.read()
+            new_hash = objects.hash_object(working_bytes, "blob", write=False)
+        else:
+            new_hash = None  # file was committed before but no longer exists on disk
         if old_hash == new_hash:
             continue
-        old_lines = objects.read_object(old_hash)[1].decode().splitlines() if old_hash else []
-        new_lines = objects.read_object(new_hash)[1].decode().splitlines() if new_hash else []
+
         print(f"--- a/{path}")
         print(f"+++ b/{path}")
+        # Read everything as bytes and only decode for display - a binary
+        # file (an image, a compiled binary, anything non-text) has no
+        # meaningful *line* diff, and trying to force one by decoding as
+        # UTF-8 would crash the whole command on the first non-text byte
+        # it hits. Real `git diff` handles this the same way: it detects
+        # binary content and prints "Binary files differ" instead of
+        # attempting a line-by-line diff.
+        try:
+            old_lines = (
+                objects.read_object(old_hash)[1].decode("utf-8").splitlines() if old_hash else []
+            )
+            new_lines = working_bytes.decode("utf-8").splitlines() if working_bytes is not None else []
+        except UnicodeDecodeError:
+            print(f"Binary files a/{path} and b/{path} differ")
+            continue
         print(diff_mod.format_diff(old_lines, new_lines))
 
 
